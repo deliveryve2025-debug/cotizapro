@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CotizaPro — Generador de Presupuestos</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#0d0d10',
+            surface: '#16161b',
+            surfaceLight: '#1e1e26',
+            accent: {
+              DEFAULT: '#f59e0b',
+              hover: '#ea580c',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- html2pdf.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0d0d10;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar for dark UI */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d0d10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2e2e38;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f59e0b;
+    }
+
+    /* Toggle Switch styling */
+    .toggle-checkbox:checked {
+      right: 0;
+      border-color: #f59e0b;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #f59e0b;
+    }
+
+    /* Paper Preview Container */
+    .paper-shadow {
+      box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Ensure PDF output renders cleanly without dark styles leaking */
+    #quote-paper {
+      background-color: #ffffff;
+      color: #18181b;
+      width: 100%;
+      max-width: 794px; /* approx A4 width in px at 96dpi */
+      min-height: 1000px;
+      margin: 0 auto;
+      box-sizing: border-box;
+    }
+
+    /* Print fallback styling */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #quote-paper, #quote-paper * {
+        visibility: visible;
+      }
+      #quote-paper {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        max-width: 100%;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 20px !important;
+      }
+    }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { transform: translate(-50%, 100%); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-animate {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-zinc-100 min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-40 bg-obsidian/90 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3">
+    <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <i data-lucide="file-text" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-none">
+            Cotiza<span class="text-amber-500">Pro</span>
+          </h1>
+          <p class="text-[11px] text-zinc-400 hidden sm:block">Presupuestos profesionales en segundos</p>
+        </div>
+      </div>
+
+      <!-- Desktop Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button id="btn-new-quote" class="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceLight hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-zinc-200 transition">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-amber-500"></i>
+          Nuevo
+        </button>
+
+        <button id="btn-open-history-desktop" class="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceLight hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-zinc-200 transition">
+          <i data-lucide="history" class="w-4 h-4 text-zinc-400"></i>
+          Historial
+          <span id="history-badge-desktop" class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500/20 text-amber-400 font-semibold">0</span>
+        </button>
+
+        <button id="btn-save-history" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceLight hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-zinc-200 transition" title="Guardar en historial">
+          <i data-lucide="bookmark-check" class="w-4 h-4 text-amber-500"></i>
+          <span class="hidden sm:inline">Guardar</span>
+        </button>
+
+        <button id="btn-copy-summary" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surfaceLight hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-zinc-200 transition" title="Copiar resumen">
+          <i data-lucide="copy" class="w-4 h-4 text-sky-400"></i>
+          <span class="hidden sm:inline">Copiar</span>
+        </button>
+
+        <button id="btn-whatsapp" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-medium text-emerald-400 transition" title="Enviar por WhatsApp">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">WhatsApp</span>
+        </button>
+
+        <button id="btn-download-pdf" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-amber-500/25 transition active:scale-95">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Descargar PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Tabs Bar (Editar | Vista Previa | Historial) -->
+    <div class="lg:hidden mt-3 flex bg-surface p-1 rounded-xl border border-zinc-800">
+      <button data-tab="edit" class="mobile-tab-btn flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition bg-amber-500 text-zinc-950 shadow">
+        <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+        Editar
+      </button>
+      <button data-tab="preview" class="mobile-tab-btn flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition text-zinc-400 hover:text-white">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+        Vista Previa
+      </button>
+      <button data-tab="history" class="mobile-tab-btn flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition text-zinc-400 hover:text-white">
+        <i data-lucide="history" class="w-3.5 h-3.5"></i>
+        Historial
+        <span id="history-badge-mobile" class="px-1.5 py-0.2 text-[10px] rounded-full bg-zinc-800 text-amber-400">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 lg:p-6">
+
+    <!-- LEFT PANEL: EDITOR FORM (Independent scroll on Desktop) -->
+    <section id="panel-edit" class="lg:col-span-5 xl:col-span-5 space-y-5 p-4 lg:p-0 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto lg:pr-2">
+
+      <!-- 1. Datos del Emisor (Mi Negocio) -->
+      <div class="bg-surface border border-zinc-800/90 rounded-2xl overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-business')" class="w-full px-4 py-3.5 flex items-center justify-between bg-surfaceLight/50 hover:bg-surfaceLight transition">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <i data-lucide="building-2" class="w-4 h-4"></i>
+            </div>
+            <span class="text-sm font-semibold text-white">1. Datos de tu Negocio (Emisor)</span>
+          </div>
+          <i data-lucide="chevron-down" id="icon-acc-business" class="w-4 h-4 text-zinc-400 transition-transform"></i>
+        </button>
+
+        <div id="acc-business" class="p-4 space-y-4 border-t border-zinc-800/70">
+          <!-- Logo Upload -->
+          <div class="flex items-center gap-4">
+            <div class="relative w-16 h-16 rounded-xl bg-obsidian border border-dashed border-zinc-700 flex items-center justify-center overflow-hidden shrink-0">
+              <img id="biz-logo-preview" src="" alt="Logo" class="w-full h-full object-contain hidden" />
+              <i id="biz-logo-placeholder" data-lucide="image-plus" class="w-6 h-6 text-zinc-600"></i>
+            </div>
+            <div class="flex-1 space-y-1.5">
+              <label class="block text-xs font-medium text-zinc-300">Logo de la empresa</label>
+              <div class="flex items-center gap-2">
+                <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-surfaceLight hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-200 transition inline-flex items-center gap-1.5">
+                  <i data-lucide="upload" class="w-3.5 h-3.5 text-amber-500"></i>
+                  Subir logo
+                  <input type="file" id="biz-logo-input" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="btn-remove-logo" class="hidden px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs transition">
+                  Quitar
+                </button>
+              </div>
+              <p class="text-[11px] text-zinc-500">Se guarda automáticamente en tu navegador.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-zinc-400 mb-1">Nombre comercial / Empresa</label>
+              <input type="text" id="biz-name" placeholder="Ej. Estudio Creativo Vega" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">RIF / ID Fiscal</label>
+              <input type="text" id="biz-rif" placeholder="Ej. J-12345678-9" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Teléfono / WhatsApp</label>
+              <input type="text" id="biz-phone" placeholder="Ej. +58 412 1234567" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-zinc-400 mb-1">Correo electrónico</label>
+              <input type="email" id="biz-email" placeholder="contacto@tunegocio.com" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-zinc-400 mb-1">Dirección (opcional)</label>
+              <input type="text" id="biz-address" placeholder="Av. Principal, Caracas, Venezuela" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+          </div>
+
+          <!-- Privacy / Visibility Switches -->
+          <div class="pt-2 border-t border-zinc-800/80">
+            <p class="text-[11px] font-medium text-zinc-400 mb-2">Mostrar en el PDF:</p>
+            <div class="flex flex-wrap gap-3">
+              <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" id="show-biz-rif" checked class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                RIF/ID
+              </label>
+              <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" id="show-biz-phone" checked class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                Teléfono
+              </label>
+              <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" id="show-biz-email" checked class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                Correo
+              </label>
+              <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" id="show-biz-address" checked class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                Dirección
+              </label>
+            </div>
+          </div>
+
+          <button type="button" id="btn-save-business" class="w-full py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Guardar datos del negocio por defecto
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Datos del Cliente y Presupuesto -->
+      <div class="bg-surface border border-zinc-800/90 rounded-2xl overflow-hidden">
+        <div class="px-4 py-3.5 flex items-center gap-2.5 bg-surfaceLight/50 border-b border-zinc-800/70">
+          <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+            <i data-lucide="user-check" class="w-4 h-4"></i>
+          </div>
+          <span class="text-sm font-semibold text-white">2. Cliente y Datos de Cotización</span>
+        </div>
+
+        <div class="p-4 space-y-3">
+          <!-- Tipo de Documento y Estado -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-zinc-800/60">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Tipo de documento</label>
+              <select id="doc-type" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm font-semibold text-white">
+                <option value="PRESUPUESTO">PRESUPUESTO</option>
+                <option value="ORDEN DE SERVICIO">ORDEN DE SERVICIO</option>
+                <option value="COMPROBANTE / RECIBO">COMPROBANTE / RECIBO</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs text-zinc-400">Estado</label>
+                <label class="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+                  <input type="checkbox" id="show-status-pdf" checked class="accent-amber-500 w-3 h-3 rounded" />
+                  Mostrar en PDF
+                </label>
+              </div>
+              <select id="doc-status" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm font-semibold text-amber-400">
+                <option value="Borrador">Borrador</option>
+                <option value="Enviado">Enviado</option>
+                <option value="Aprobado">Aprobado</option>
+                <option value="Rechazado">Rechazado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">N° Documento</label>
+              <input type="text" id="quote-number" value="COT-0001" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm font-semibold text-amber-400 transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Fecha de emisión</label>
+              <input type="date" id="quote-date" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Válido hasta</label>
+              <input type="date" id="quote-valid-until" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white transition" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-800/60">
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-zinc-400 mb-1">Nombre del Cliente / Empresa</label>
+              <input type="text" id="client-name" placeholder="Ej. Inversiones Alfa C.A." class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">WhatsApp / Teléfono</label>
+              <input type="text" id="client-phone" placeholder="Ej. +58 414 9876543" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">RIF / Cédula</label>
+              <input type="text" id="client-rif" placeholder="Ej. V-20123456" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-zinc-400 mb-1">Correo electrónico (opcional)</label>
+              <input type="email" id="client-email" placeholder="cliente@empresa.com" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Multimoneda y Tasa de Cambio -->
+      <div class="bg-surface border border-zinc-800/90 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+            <i data-lucide="coins" class="w-4 h-4"></i>
+          </div>
+          <span class="text-sm font-semibold text-white">3. Moneda y Tasa de Cambio</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Moneda principal</label>
+            <select id="currency-main" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white">
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="VES">VES (Bs.)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Tasa de cambio (opcional)</label>
+            <input type="number" step="0.01" min="0" id="exchange-rate" placeholder="Ej. 50.00" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Moneda secundaria</label>
+            <select id="currency-secondary" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white">
+              <option value="VES">VES (Bs.)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-[11px] text-zinc-500">Si ingresas una tasa (ej. BCV), el PDF mostrará automáticamente el equivalente al pie del total.</p>
+      </div>
+
+      <!-- 4. Ítems / Servicios -->
+      <div class="bg-surface border border-zinc-800/90 rounded-2xl overflow-hidden">
+        <div class="px-4 py-3.5 flex items-center justify-between bg-surfaceLight/50 border-b border-zinc-800/70">
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <i data-lucide="list-checks" class="w-4 h-4"></i>
+            </div>
+            <span class="text-sm font-semibold text-white">4. Ítems / Servicios</span>
+          </div>
+          <button type="button" id="btn-add-item" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold flex items-center gap-1 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            Agregar fila
+          </button>
+        </div>
+
+        <div class="p-4 space-y-3">
+          <div id="items-container" class="space-y-3">
+            <!-- Items injected via JS -->
+          </div>
+
+          <!-- Discount & Tax controls -->
+          <div class="pt-4 mt-2 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Descuento -->
+            <div class="bg-obsidian/80 p-3 rounded-xl border border-zinc-800/80 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 text-xs font-medium text-zinc-300 cursor-pointer">
+                  <input type="checkbox" id="enable-discount" class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                  Aplicar Descuento
+                </label>
+                <select id="discount-type" class="bg-surface border border-zinc-700 rounded-md px-2 py-0.5 text-[11px] text-zinc-200 focus:outline-none">
+                  <option value="percent">%</option>
+                  <option value="fixed">Monto fijo</option>
+                </select>
+              </div>
+              <input type="number" step="0.01" min="0" id="discount-value" value="0" disabled class="w-full px-3 py-1.5 rounded-lg bg-surface border border-zinc-800 text-sm text-white disabled:opacity-40 focus:border-amber-500 focus:outline-none" />
+            </div>
+
+            <!-- IVA / Impuesto -->
+            <div class="bg-obsidian/80 p-3 rounded-xl border border-zinc-800/80 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 text-xs font-medium text-zinc-300 cursor-pointer">
+                  <input type="checkbox" id="enable-tax" class="accent-amber-500 w-3.5 h-3.5 rounded" />
+                  Incluir Impuesto / IVA
+                </label>
+                <span class="text-[11px] text-zinc-500">%</span>
+              </div>
+              <input type="number" step="0.01" min="0" id="tax-rate" value="16" disabled class="w-full px-3 py-1.5 rounded-lg bg-surface border border-zinc-800 text-sm text-white disabled:opacity-40 focus:border-amber-500 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Métodos de Pago y Condiciones -->
+      <div class="bg-surface border border-zinc-800/90 rounded-2xl overflow-hidden">
+        <div class="px-4 py-3.5 flex items-center gap-2.5 bg-surfaceLight/50 border-b border-zinc-800/70">
+          <div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </div>
+          <span class="text-sm font-semibold text-white">5. Métodos de Pago y Notas</span>
+        </div>
+
+        <div class="p-4 space-y-4">
+          <div id="payment-methods-list" class="space-y-2.5">
+            <!-- Rendered by JS -->
+          </div>
+
+          <div class="pt-3 border-t border-zinc-800/80">
+            <label class="block text-xs text-zinc-400 mb-1.5">Notas / Términos y condiciones</label>
+            <textarea id="quote-notes" rows="3" class="w-full px-3 py-2.5 rounded-xl bg-obsidian border border-zinc-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-zinc-600 transition resize-y">Válido por 48 horas. Se requiere 50% de adelanto para iniciar el proyecto y 50% contra entrega.</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="h-8 lg:h-4"></div>
+    </section>
+
+    <!-- RIGHT PANEL: LIVE PDF PREVIEW -->
+    <section id="panel-preview" class="hidden lg:block lg:col-span-7 xl:col-span-7 p-4 lg:p-0 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+      <div class="mb-3 flex items-center justify-between">
+        <span class="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
+          Vista previa en vivo (Formato Carta / A4)
+        </span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-surfaceLight border border-zinc-800 text-zinc-400">
+          Fondo blanco optimizado para PDF
+        </span>
+      </div>
+
+      <!-- Scroll wrapper for narrow mobile screens -->
+      <div class="w-full overflow-x-auto pb-8">
+        <!-- ACTUAL PDF PAPER -->
+        <div id="quote-paper" class="paper-shadow rounded-xl sm:rounded-2xl p-6 sm:p-10 md:p-12 flex flex-col justify-between">
+
+          <div>
+            <!-- HEADER -->
+            <div class="flex flex-col sm:flex-row justify-between items-start gap-6 pb-8 border-b-2 border-zinc-900">
+              <!-- Business Info -->
+              <div class="flex items-start gap-4">
+                <img id="prev-logo" src="" alt="Logo" class="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-lg hidden" />
+                <div>
+                  <h2 id="prev-biz-name" class="text-xl sm:text-2xl font-extrabold text-zinc-900 tracking-tight">Tu Negocio</h2>
+                  <div class="mt-1.5 space-y-0.5 text-xs text-zinc-600">
+                    <p id="prev-biz-rif"></p>
+                    <p id="prev-biz-phone"></p>
+                    <p id="prev-biz-email"></p>
+                    <p id="prev-biz-address"></p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quote Badge -->
+              <div class="sm:text-right w-full sm:w-auto bg-zinc-50 sm:bg-transparent p-3 sm:p-0 rounded-lg border sm:border-0 border-zinc-200">
+                <div class="flex flex-wrap sm:justify-end items-center gap-1.5">
+                  <span id="prev-doc-type" class="inline-block px-3 py-1 rounded-md bg-zinc-900 text-amber-400 text-[11px] font-bold tracking-widest uppercase">
+                    Presupuesto
+                  </span>
+                  <span id="prev-doc-status" class="inline-block px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-zinc-200 text-zinc-700">
+                    Borrador
+                  </span>
+                </div>
+                <p id="prev-quote-number" class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1.5">COT-0001</p>
+                <div class="mt-2 text-xs text-zinc-600 space-y-0.5">
+                  <p><span class="font-semibold text-zinc-800">Emisión:</span> <span id="prev-quote-date">-</span></p>
+                  <p><span class="font-semibold text-zinc-800">Válido hasta:</span> <span id="prev-quote-valid">-</span></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- CLIENT INFO -->
+            <div class="py-6 border-b border-zinc-200">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-amber-600 mb-1">Preparado para</p>
+              <h3 id="prev-client-name" class="text-base sm:text-lg font-bold text-zinc-900">Nombre del Cliente</h3>
+              <div class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-600">
+                <span id="prev-client-rif"></span>
+                <span id="prev-client-phone"></span>
+                <span id="prev-client-email"></span>
+              </div>
+            </div>
+
+            <!-- ITEMS TABLE -->
+            <div class="py-6">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-900 text-white text-[11px] uppercase tracking-wider">
+                    <th class="py-2.5 px-3 rounded-tl-lg font-semibold">Descripción</th>
+                    <th class="py-2.5 px-3 text-center font-semibold w-20">Cant.</th>
+                    <th class="py-2.5 px-3 text-right font-semibold w-28">Precio Unit.</th>
+                    <th class="py-2.5 px-3 text-right rounded-tr-lg font-semibold w-28">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody id="prev-items-body" class="divide-y divide-zinc-200 text-sm text-zinc-800">
+                  <!-- Rows injected by JS -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- TOTALS -->
+            <div class="flex justify-end pt-2 pb-6">
+              <div class="w-full sm:w-80 space-y-2 text-sm">
+                <div class="flex justify-between text-zinc-600">
+                  <span>Subtotal</span>
+                  <span id="prev-subtotal" class="font-medium text-zinc-900">$0.00</span>
+                </div>
+                <div id="prev-discount-row" class="hidden flex justify-between text-emerald-700">
+                  <span id="prev-discount-label">Descuento</span>
+                  <span id="prev-discount-amount" class="font-medium">-$0.00</span>
+                </div>
+                <div id="prev-tax-row" class="hidden flex justify-between text-zinc-600">
+                  <span id="prev-tax-label">Impuesto / IVA (16%)</span>
+                  <span id="prev-tax-amount" class="font-medium text-zinc-900">$0.00</span>
+                </div>
+                <div class="pt-3 border-t-2 border-zinc-900 flex justify-between items-baseline">
+                  <span class="text-base font-extrabold text-zinc-900 uppercase">Total</span>
+                  <span id="prev-total" class="text-2xl font-extrabold text-zinc-900">$0.00</span>
+                </div>
+                <!-- Secondary currency equivalent -->
+                <div id="prev-secondary-wrap" class="hidden mt-1 p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 flex justify-between items-center text-xs">
+                  <span class="text-amber-900 font-medium" id="prev-rate-label">Equivalente (Tasa: 0)</span>
+                  <span id="prev-secondary-total" class="font-bold text-amber-900 text-sm">Bs. 0.00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FOOTER: PAYMENT METHODS & NOTES -->
+          <div class="pt-6 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs text-zinc-700">
+            <div id="prev-payments-section">
+              <h4 class="font-bold text-zinc-900 uppercase tracking-wider text-[11px] mb-2 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                Métodos de Pago
+              </h4>
+              <div id="prev-payments-body" class="space-y-1.5">
+                <!-- Injected by JS -->
+              </div>
+            </div>
+
+            <div id="prev-notes-section">
+              <h4 class="font-bold text-zinc-900 uppercase tracking-wider text-[11px] mb-2 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-zinc-900"></span>
+                Términos y Condiciones
+              </h4>
+              <p id="prev-notes" class="whitespace-pre-line leading-relaxed text-zinc-600"></p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- MOBILE HISTORY PANEL (hidden on desktop; desktop uses modal) -->
+    <section id="panel-history" class="hidden lg:hidden p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-white">Presupuestos Guardados</h2>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="exportBackupJSON()" class="px-2.5 py-1.5 rounded-lg bg-surfaceLight border border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1" title="Exportar backup">
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-amber-500"></i> Exportar
+          </button>
+          <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-surfaceLight border border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1" title="Importar backup">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-sky-400"></i> Importar
+            <input type="file" accept=".json,application/json" onchange="importBackupJSON(event)" class="hidden" />
+          </label>
+          <button onclick="createNewQuote()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Nuevo
+          </button>
+        </div>
+      </div>
+      <div id="history-list-mobile" class="space-y-2.5">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- DESKTOP HISTORY MODAL -->
+  <div id="history-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-zinc-800 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="history" class="w-5 h-5 text-amber-500"></i>
+          <h3 class="text-base font-bold text-white">Historial y Respaldo</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="exportBackupJSON()" class="px-2.5 py-1.5 rounded-lg bg-surfaceLight hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-amber-500"></i>
+            Exportar backup (.json)
+          </button>
+          <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-surfaceLight hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-sky-400"></i>
+            Importar backup
+            <input type="file" accept=".json,application/json" onchange="importBackupJSON(event)" class="hidden" />
+          </label>
+          <button id="btn-close-history-modal" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="history-list-desktop" class="p-5 overflow-y-auto space-y-3 flex-1">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="toast-animate px-4 py-2.5 rounded-xl bg-zinc-900 border border-amber-500/40 text-white text-xs sm:text-sm font-medium shadow-2xl flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500 shrink-0"></i>
+      <span id="toast-message">Acción completada</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STORAGE KEYS & INITIAL STATE
+    // =========================================================================
+    const STORAGE_KEYS = {
+      BUSINESS: 'cotizapro_business_v1',
+      HISTORY: 'cotizapro_history_v1',
+      COUNTER: 'cotizapro_counter_v1',
+    };
+
+    const CURRENCY_SYMBOLS = {
+      USD: '$',
+      EUR: '€',
+      VES: 'Bs. ',
+    };
+
+    const DEFAULT_PAYMENTS = [
+      { name: 'Pago Móvil', enabled: true, details: 'Banesco (0134) • V-12345678 • 0412-1234567' },
+      { name: 'Zelle', enabled: true, details: 'pagos@estudiodigital.com' },
+      { name: 'Binance Pay', enabled: false, details: 'ID: 123456789' },
+      { name: 'PayPal', enabled: false, details: 'pagos@estudiodigital.com' },
+      { name: 'Transferencia Bancaria', enabled: false, details: 'Banco / N° de cuenta / Titular' },
+    ];
+
+    const STATUS_BADGE_STYLES = {
+      'Borrador': { pdf: 'bg-zinc-200 text-zinc-700', ui: 'bg-zinc-800 text-zinc-300 border border-zinc-700' },
+      'Enviado': { pdf: 'bg-sky-100 text-sky-800', ui: 'bg-sky-500/15 text-sky-400 border border-sky-500/30' },
+      'Aprobado': { pdf: 'bg-emerald-100 text-emerald-800', ui: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
+      'Rechazado': { pdf: 'bg-red-100 text-red-800', ui: 'bg-red-500/15 text-red-400 border border-red-500/30' },
+    };
+
+    let state = {
+      docType: 'PRESUPUESTO',
+      status: 'Borrador',
+      showStatusInPdf: true,
+      business: {
+        logo: '',
+        name: 'Estudio Digital Pro',
+        rif: 'J-50123456-7',
+        phone: '+58 412 1234567',
+        email: 'hola@estudiodigital.com',
+        address: 'Caracas, Venezuela',
+        showRif: true,
+        showPhone: true,
+        showEmail: true,
+        showAddress: true,
+      },
+      quoteNumber: 'COT-0001',
+      date: '',
+      validUntil: '',
+      client: {
+        name: '',
+        phone: '',
+        rif: '',
+        email: '',
+      },
+      currencyMain: 'USD',
+      currencySecondary: 'VES',
+      exchangeRate: '',
+      items: [
+        { id: crypto.randomUUID ? crypto.randomUUID() : Date.now(), description: 'Diseño y desarrollo de sitio web responsive', qty: 1, price: 350 },
+        { id: (Date.now() + 1).toString(), description: 'Optimización SEO y configuración en Vercel', qty: 1, price: 100 },
+      ],
+      discountEnabled: false,
+      discountType: 'percent',
+      discountValue: 0,
+      taxEnabled: false,
+      taxRate: 16,
+      payments: JSON.parse(JSON.stringify(DEFAULT_PAYMENTS)),
+      notes: 'Válido por 48 horas. Se requiere 50% de adelanto para iniciar el proyecto y 50% contra entrega.',
+    };
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function formatDateToInput(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr) return '-';
+      const parts = isoStr.split('-');
+      if (parts.length !== 3) return isoStr;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function formatMoney(amount, currencyCode) {
+      const symbol = CURRENCY_SYMBOLS[currencyCode] || '$';
+      const num = Number(amount) || 0;
+      return `${symbol}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    function toggleAccordion(id) {
+      const el = document.getElementById(id);
+      const icon = document.getElementById('icon-' + id);
+      el.classList.toggle('hidden');
+      icon.classList.toggle('rotate-180');
+    }
+
+    function getCounter() {
+      return parseInt(localStorage.getItem(STORAGE_KEYS.COUNTER) || '1', 10);
+    }
+
+    function formatQuoteNumber(num) {
+      return `COT-${String(num).padStart(4, '0')}`;
+    }
+
+    // =========================================================================
+    // PERSISTENCE (localStorage)
+    // =========================================================================
+    function loadSavedBusiness() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.BUSINESS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.business = { ...state.business, ...parsed };
+          if (parsed.payments && Array.isArray(parsed.payments)) {
+            state.payments = parsed.payments;
+          }
+        }
+      } catch (e) {
+        console.warn('Error cargando datos del negocio', e);
+      }
+    }
+
+    function saveBusiness() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.BUSINESS, JSON.stringify({
+          ...state.business,
+          payments: state.payments
+        }));
+        showToast('Datos del negocio y métodos de pago guardados');
+      } catch (e) {
+        showToast('No se pudo guardar (imagen muy pesada)');
+      }
+    }
+
+    function getHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveHistory(list) {
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(list));
+      updateHistoryBadges();
+      renderHistoryLists();
+    }
+
+    function updateHistoryBadges() {
+      const count = getHistory().length;
+      document.getElementById('history-badge-desktop').textContent = count;
+      document.getElementById('history-badge-mobile').textContent = count;
+    }
+
+    // =========================================================================
+    // CALCULATIONS
+    // =========================================================================
+    function calculateTotals() {
+      const subtotal = state.items.reduce((acc, item) => acc + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
+      let discountAmount = 0;
+      if (state.discountEnabled && state.discountValue > 0) {
+        if (state.discountType === 'percent') {
+          discountAmount = subtotal * (Number(state.discountValue) / 100);
+        } else {
+          discountAmount = Number(state.discountValue);
+        }
+      }
+      if (discountAmount > subtotal) discountAmount = subtotal;
+      const afterDiscount = subtotal - discountAmount;
+      const taxAmount = state.taxEnabled ? afterDiscount * ((Number(state.taxRate) || 0) / 100) : 0;
+      const total = afterDiscount + taxAmount;
+      const rate = parseFloat(state.exchangeRate);
+      const secondaryTotal = rate > 0 ? total * rate : null;
+
+      return { subtotal, discountAmount, taxAmount, total, secondaryTotal, rate };
+    }
+
+    // =========================================================================
+    // RENDER FORM & PREVIEW
+    // =========================================================================
+    function populateInputsFromState() {
+      document.getElementById('biz-name').value = state.business.name || '';
+      document.getElementById('biz-rif').value = state.business.rif || '';
+      document.getElementById('biz-phone').value = state.business.phone || '';
+      document.getElementById('biz-email').value = state.business.email || '';
+      document.getElementById('biz-address').value = state.business.address || '';
+      document.getElementById('show-biz-rif').checked = state.business.showRif;
+      document.getElementById('show-biz-phone').checked = state.business.showPhone;
+      document.getElementById('show-biz-email').checked = state.business.showEmail;
+      document.getElementById('show-biz-address').checked = state.business.showAddress;
+
+      const logoPrev = document.getElementById('biz-logo-preview');
+      const logoPh = document.getElementById('biz-logo-placeholder');
+      const btnRem = document.getElementById('btn-remove-logo');
+      if (state.business.logo) {
+        logoPrev.src = state.business.logo;
+        logoPrev.classList.remove('hidden');
+        logoPh.classList.add('hidden');
+        btnRem.classList.remove('hidden');
+      } else {
+        logoPrev.src = '';
+        logoPrev.classList.add('hidden');
+        logoPh.classList.remove('hidden');
+        btnRem.classList.add('hidden');
+      }
+
+      document.getElementById('doc-type').value = state.docType || 'PRESUPUESTO';
+      document.getElementById('doc-status').value = state.status || 'Borrador';
+      document.getElementById('show-status-pdf').checked = state.showStatusInPdf !== false;
+      document.getElementById('quote-number').value = state.quoteNumber;
+      document.getElementById('quote-date').value = state.date;
+      document.getElementById('quote-valid-until').value = state.validUntil;
+
+      document.getElementById('client-name').value = state.client.name || '';
+      document.getElementById('client-phone').value = state.client.phone || '';
+      document.getElementById('client-rif').value = state.client.rif || '';
+      document.getElementById('client-email').value = state.client.email || '';
+
+      document.getElementById('currency-main').value = state.currencyMain;
+      document.getElementById('currency-secondary').value = state.currencySecondary;
+      document.getElementById('exchange-rate').value = state.exchangeRate || '';
+
+      document.getElementById('enable-discount').checked = state.discountEnabled;
+      document.getElementById('discount-type').value = state.discountType;
+      document.getElementById('discount-value').value = state.discountValue;
+      document.getElementById('discount-value').disabled = !state.discountEnabled;
+
+      document.getElementById('enable-tax').checked = state.taxEnabled;
+      document.getElementById('tax-rate').value = state.taxRate;
+      document.getElementById('tax-rate').disabled = !state.taxEnabled;
+
+      document.getElementById('quote-notes').value = state.notes || '';
+
+      renderItemsForm();
+      renderPaymentsForm();
+    }
+
+    function renderItemsForm() {
+      const container = document.getElementById('items-container');
+      container.innerHTML = '';
+
+      state.items.forEach((item, index) => {
+        const lineTotal = (Number(item.qty) || 0) * (Number(item.price) || 0);
+        const row = document.createElement('div');
+        row.className = 'p-3 rounded-xl bg-obsidian/90 border border-zinc-800/80 space-y-2.5';
+        row.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <input type="text" data-id="${item.id}" data-field="description" value="${(item.description || '').replace(/"/g, '&quot;')}" placeholder="Descripción del producto o servicio"
+              class="flex-1 px-3 py-2 rounded-lg bg-surface border border-zinc-800 focus:border-amber-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-600" />
+            <button type="button" onclick="removeItem('${item.id}')" class="p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition" title="Eliminar fila">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-center">
+            <div>
+              <label class="block text-[10px] text-zinc-500 mb-0.5">Cantidad</label>
+              <input type="number" step="1" min="0" data-id="${item.id}" data-field="qty" value="${item.qty}"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-zinc-800 focus:border-amber-500 focus:outline-none text-xs sm:text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-zinc-500 mb-0.5">Precio Unit.</label>
+              <input type="number" step="0.01" min="0" data-id="${item.id}" data-field="price" value="${item.price}"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-zinc-800 focus:border-amber-500 focus:outline-none text-xs sm:text-sm text-white" />
+            </div>
+            <div class="text-right">
+              <label class="block text-[10px] text-zinc-500 mb-0.5">Subtotal</label>
+              <p class="text-xs sm:text-sm font-semibold text-amber-400 py-1.5">${formatMoney(lineTotal, state.currencyMain)}</p>
+            </div>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const id = e.target.getAttribute('data-id');
+          const field = e.target.getAttribute('data-field');
+          const item = state.items.find(i => String(i.id) === String(id));
+          if (!item) return;
+          item[field] = field === 'description' ? e.target.value : parseFloat(e.target.value) || 0;
+          if (field !== 'description') {
+            const parent = e.target.closest('.grid');
+            const subEl = parent.querySelector('p');
+            subEl.textContent = formatMoney((Number(item.qty) || 0) * (Number(item.price) || 0), state.currencyMain);
+          }
+          renderPreview();
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderPaymentsForm() {
+      const container = document.getElementById('payment-methods-list');
+      container.innerHTML = '';
+      state.payments.forEach((pm, idx) => {
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl bg-obsidian/80 border border-zinc-800/80 space-y-2';
+        div.innerHTML = `
+          <label class="flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer">
+            <input type="checkbox" data-pidx="${idx}" ${pm.enabled ? 'checked' : ''} class="pm-toggle accent-amber-500 w-3.5 h-3.5 rounded" />
+            ${pm.name}
+          </label>
+          <input type="text" data-pidx="${idx}" value="${(pm.details || '').replace(/"/g, '&quot;')}" placeholder="Detalles de ${pm.name}"
+            class="pm-detail w-full px-2.5 py-1.5 rounded-lg bg-surface border border-zinc-800 focus:border-amber-500 focus:outline-none text-xs text-zinc-300 ${pm.enabled ? '' : 'opacity-40'}" />
+        `;
+        container.appendChild(div);
+      });
+
+      container.querySelectorAll('.pm-toggle').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const idx = e.target.getAttribute('data-pidx');
+          state.payments[idx].enabled = e.target.checked;
+          const detailInp = container.querySelector(`.pm-detail[data-pidx="${idx}"]`);
+          detailInp.classList.toggle('opacity-40', !e.target.checked);
+          renderPreview();
+        });
+      });
+
+      container.querySelectorAll('.pm-detail').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const idx = e.target.getAttribute('data-pidx');
+          state.payments[idx].details = e.target.value;
+          renderPreview();
+        });
+      });
+    }
+
+    function renderPreview() {
+      // Business
+      const prevLogo = document.getElementById('prev-logo');
+      if (state.business.logo) {
+        prevLogo.src = state.business.logo;
+        prevLogo.classList.remove('hidden');
+      } else {
+        prevLogo.classList.add('hidden');
+      }
+      document.getElementById('prev-biz-name').textContent = state.business.name || 'Tu Negocio';
+      document.getElementById('prev-biz-rif').textContent = (state.business.showRif && state.business.rif) ? `RIF/ID: ${state.business.rif}` : '';
+      document.getElementById('prev-biz-phone').textContent = (state.business.showPhone && state.business.phone) ? `Tel: ${state.business.phone}` : '';
+      document.getElementById('prev-biz-email').textContent = (state.business.showEmail && state.business.email) ? state.business.email : '';
+      document.getElementById('prev-biz-address').textContent = (state.business.showAddress && state.business.address) ? state.business.address : '';
+
+      // Quote meta
+      document.getElementById('prev-doc-type').textContent = state.docType || 'PRESUPUESTO';
+      const statusBadge = document.getElementById('prev-doc-status');
+      const currentStatus = state.status || 'Borrador';
+      if (state.showStatusInPdf !== false) {
+        statusBadge.classList.remove('hidden');
+        statusBadge.textContent = currentStatus;
+        statusBadge.className = `inline-block px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${(STATUS_BADGE_STYLES[currentStatus] || STATUS_BADGE_STYLES['Borrador']).pdf}`;
+      } else {
+        statusBadge.classList.add('hidden');
+      }
+      document.getElementById('prev-quote-number').textContent = state.quoteNumber || 'COT-0001';
+      document.getElementById('prev-quote-date').textContent = formatDisplayDate(state.date);
+      document.getElementById('prev-quote-valid').textContent = formatDisplayDate(state.validUntil);
+
+      // Client
+      document.getElementById('prev-client-name').textContent = state.client.name || 'Cliente General';
+      document.getElementById('prev-client-rif').textContent = state.client.rif ? `ID/RIF: ${state.client.rif}` : '';
+      document.getElementById('prev-client-phone').textContent = state.client.phone ? `Tel: ${state.client.phone}` : '';
+      document.getElementById('prev-client-email').textContent = state.client.email ? state.client.email : '';
+
+      // Items table
+      const tbody = document.getElementById('prev-items-body');
+      tbody.innerHTML = '';
+      if (state.items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-zinc-400 text-xs">No hay ítems agregados</td></tr>`;
+      } else {
+        state.items.forEach(item => {
+          const lineTotal = (Number(item.qty) || 0) * (Number(item.price) || 0);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-3 px-3 text-zinc-800">${item.description || '—'}</td>
+            <td class="py-3 px-3 text-center text-zinc-600">${item.qty}</td>
+            <td class="py-3 px-3 text-right text-zinc-600">${formatMoney(item.price, state.currencyMain)}</td>
+            <td class="py-3 px-3 text-right font-semibold text-zinc-900">${formatMoney(lineTotal, state.currencyMain)}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Totals
+      const { subtotal, discountAmount, taxAmount, total, secondaryTotal, rate } = calculateTotals();
+      document.getElementById('prev-subtotal').textContent = formatMoney(subtotal, state.currencyMain);
+
+      const discRow = document.getElementById('prev-discount-row');
+      if (state.discountEnabled && discountAmount > 0) {
+        discRow.classList.remove('hidden');
+        document.getElementById('prev-discount-label').textContent = state.discountType === 'percent' ? `Descuento (${state.discountValue}%)` : 'Descuento';
+        document.getElementById('prev-discount-amount').textContent = `-${formatMoney(discountAmount, state.currencyMain)}`;
+      } else {
+        discRow.classList.add('hidden');
+      }
+
+      const taxRow = document.getElementById('prev-tax-row');
+      if (state.taxEnabled) {
+        taxRow.classList.remove('hidden');
+        document.getElementById('prev-tax-label').textContent = `Impuesto / IVA (${state.taxRate}%)`;
+        document.getElementById('prev-tax-amount').textContent = formatMoney(taxAmount, state.currencyMain);
+      } else {
+        taxRow.classList.add('hidden');
+      }
+
+      document.getElementById('prev-total').textContent = formatMoney(total, state.currencyMain);
+
+      const secWrap = document.getElementById('prev-secondary-wrap');
+      if (secondaryTotal !== null) {
+        secWrap.classList.remove('hidden');
+        document.getElementById('prev-rate-label').textContent = `Equivalente (Tasa: ${rate})`;
+        document.getElementById('prev-secondary-total').textContent = formatMoney(secondaryTotal, state.currencySecondary);
+      } else {
+        secWrap.classList.add('hidden');
+      }
+
+      // Payments
+      const activePayments = state.payments.filter(p => p.enabled && p.details.trim() !== '');
+      const paySection = document.getElementById('prev-payments-section');
+      const payBody = document.getElementById('prev-payments-body');
+      payBody.innerHTML = '';
+      if (activePayments.length === 0) {
+        paySection.classList.add('hidden');
+      } else {
+        paySection.classList.remove('hidden');
+        activePayments.forEach(p => {
+          const el = document.createElement('p');
+          el.className = 'leading-snug';
+          el.innerHTML = `<span class="font-semibold text-zinc-900">${p.name}:</span> <span class="text-zinc-600">${p.details}</span>`;
+          payBody.appendChild(el);
+        });
+      }
+
+      // Notes
+      const notesSection = document.getElementById('prev-notes-section');
+      if ((state.notes || '').trim()) {
+        notesSection.classList.remove('hidden');
+        document.getElementById('prev-notes').textContent = state.notes;
+      } else {
+        notesSection.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // ITEMS CRUD
+    // =========================================================================
+    function addItem() {
+      state.items.push({
+        id: Date.now().toString() + Math.random().toString(16).slice(2),
+        description: '',
+        qty: 1,
+        price: 0,
+      });
+      renderItemsForm();
+      renderPreview();
+    }
+
+    function removeItem(id) {
+      if (state.items.length <= 1) {
+        showToast('Debe haber al menos una fila en el presupuesto');
+        return;
+      }
+      state.items = state.items.filter(i => String(i.id) !== String(id));
+      renderItemsForm();
+      renderPreview();
+    }
+
+    // =========================================================================
+    // HISTORY CRUD
+    // =========================================================================
+    function saveCurrentToHistory() {
+      const { total } = calculateTotals();
+      const history = getHistory();
+      const entry = {
+        id: Date.now().toString(),
+        savedAt: new Date().toISOString(),
+        totalFormatted: formatMoney(total, state.currencyMain),
+        data: JSON.parse(JSON.stringify(state)),
+      };
+      history.unshift(entry);
+      saveHistory(history);
+
+      // Increment auto-counter
+      const nextNum = getCounter() + 1;
+      localStorage.setItem(STORAGE_KEYS.COUNTER, String(nextNum));
+      showToast(`Presupuesto ${state.quoteNumber} guardado en historial`);
+    }
+
+    function createNewQuote() {
+      const nextNum = getCounter();
+      const today = new Date();
+      const valid = new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000);
+      state.docType = 'PRESUPUESTO';
+      state.status = 'Borrador';
+      state.quoteNumber = formatQuoteNumber(nextNum);
+      state.date = formatDateToInput(today);
+      state.validUntil = formatDateToInput(valid);
+      state.client = { name: '', phone: '', rif: '', email: '' };
+      state.items = [
+        { id: Date.now().toString(), description: '', qty: 1, price: 0 },
+      ];
+      populateInputsFromState();
+      renderPreview();
+      switchMobileTab('edit');
+      showToast(`Nuevo presupuesto ${state.quoteNumber} listo`);
+    }
+
+    function loadQuoteFromHistory(id) {
+      const history = getHistory();
+      const entry = history.find(h => String(h.id) === String(id));
+      if (!entry) return;
+      state = JSON.parse(JSON.stringify(entry.data));
+      populateInputsFromState();
+      renderPreview();
+      closeHistoryModal();
+      switchMobileTab('edit');
+      showToast(`Presupuesto ${state.quoteNumber} cargado`);
+    }
+
+    function duplicateQuoteFromHistory(id) {
+      const history = getHistory();
+      const entry = history.find(h => String(h.id) === String(id));
+      if (!entry) return;
+      state = JSON.parse(JSON.stringify(entry.data));
+      state.quoteNumber = formatQuoteNumber(getCounter());
+      state.status = 'Borrador';
+      populateInputsFromState();
+      renderPreview();
+      closeHistoryModal();
+      switchMobileTab('edit');
+      showToast(`Duplicado como ${state.quoteNumber}`);
+    }
+
+    function deleteQuoteFromHistory(id) {
+      const history = getHistory().filter(h => String(h.id) !== String(id));
+      saveHistory(history);
+      showToast('Presupuesto eliminado del historial');
+    }
+
+    function renderHistoryLists() {
+      const history = getHistory();
+      const containers = [
+        document.getElementById('history-list-mobile'),
+        document.getElementById('history-list-desktop'),
+      ];
+
+      containers.forEach(container => {
+        if (!container) return;
+        if (history.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-8 px-4 rounded-xl bg-obsidian/60 border border-dashed border-zinc-800">
+              <p class="text-xs text-zinc-400">Aún no hay presupuestos guardados en el historial.</p>
+            </div>
+          `;
+          return;
+        }
+        container.innerHTML = history.map(h => {
+          const st = h.data.status || 'Borrador';
+          const stClass = (STATUS_BADGE_STYLES[st] || STATUS_BADGE_STYLES['Borrador']).ui;
+          const docType = h.data.docType || 'PRESUPUESTO';
+          return `
+          <div class="p-3.5 rounded-xl bg-obsidian border border-zinc-800/90 hover:border-amber-500/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-amber-400">${h.data.quoteNumber}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${stClass}">${st}</span>
+                <span class="text-[10px] text-zinc-400 uppercase tracking-wide">${docType}</span>
+                <span class="text-xs text-zinc-500">• ${formatDisplayDate(h.data.date)}</span>
+              </div>
+              <p class="text-sm font-semibold text-white mt-0.5">${h.data.client.name || 'Cliente General'}</p>
+              <p class="text-xs text-zinc-400">Total: <span class="text-zinc-200 font-semibold">${h.totalFormatted}</span></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="loadQuoteFromHistory('${h.id}')" class="px-2.5 py-1.5 rounded-lg bg-surfaceLight hover:bg-zinc-700 text-xs text-zinc-200 transition">Abrir</button>
+              <button onclick="duplicateQuoteFromHistory('${h.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs text-amber-400 transition">Duplicar</button>
+              <button onclick="deleteQuoteFromHistory('${h.id}')" class="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition" title="Eliminar">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        }).join('');
+      });
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // BACKUP EXPORT / IMPORT (JSON)
+    // =========================================================================
+    function exportBackupJSON() {
+      const payload = {
+        app: 'CotizaPro',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        counter: getCounter(),
+        business: JSON.parse(localStorage.getItem(STORAGE_KEYS.BUSINESS) || 'null'),
+        history: getHistory(),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cotizapro_backup_${formatDateToInput(new Date())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exportado correctamente');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!data || typeof data !== 'object' || !Array.isArray(data.history)) {
+            showToast('El archivo JSON no tiene un formato válido');
+            return;
+          }
+          if (data.business && typeof data.business === 'object') {
+            localStorage.setItem(STORAGE_KEYS.BUSINESS, JSON.stringify(data.business));
+            loadSavedBusiness();
+          }
+          if (Number.isInteger(data.counter) && data.counter > 0) {
+            localStorage.setItem(STORAGE_KEYS.COUNTER, String(data.counter));
+          }
+          saveHistory(data.history);
+          populateInputsFromState();
+          renderPreview();
+          showToast('Backup restaurado correctamente');
+        } catch (err) {
+          showToast('Error al leer el archivo JSON');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // COPY SUMMARY, PDF EXPORT & WHATSAPP SHARE
+    // =========================================================================
+    function copySummary() {
+      const { subtotal, discountAmount, taxAmount, total, secondaryTotal, rate } = calculateTotals();
+      const lines = [
+        `*${state.docType || 'PRESUPUESTO'} ${state.quoteNumber}* (${state.status || 'Borrador'})`,
+        `Emisor: ${state.business.name || 'Nuestro negocio'}`,
+        `Cliente: ${state.client.name || 'Cliente General'}${state.client.rif ? ` (${state.client.rif})` : ''}`,
+        `Fecha: ${formatDisplayDate(state.date)} | Válido hasta: ${formatDisplayDate(state.validUntil)}`,
+        '',
+        '--- DETALLE ---',
+      ];
+
+      state.items.forEach(item => {
+        const lineTotal = (Number(item.qty) || 0) * (Number(item.price) || 0);
+        lines.push(`• ${item.qty}x ${item.description || 'Ítem'} — ${formatMoney(lineTotal, state.currencyMain)}`);
+      });
+
+      lines.push('');
+      lines.push(`Subtotal: ${formatMoney(subtotal, state.currencyMain)}`);
+      if (state.discountEnabled && discountAmount > 0) {
+        lines.push(`Descuento: -${formatMoney(discountAmount, state.currencyMain)}`);
+      }
+      if (state.taxEnabled) {
+        lines.push(`Impuesto / IVA (${state.taxRate}%): ${formatMoney(taxAmount, state.currencyMain)}`);
+      }
+      lines.push(`TOTAL: ${formatMoney(total, state.currencyMain)}`);
+      if (secondaryTotal !== null) {
+        lines.push(`Equivalente (Tasa ${rate}): ${formatMoney(secondaryTotal, state.currencySecondary)}`);
+      }
+
+      const activePayments = state.payments.filter(p => p.enabled && p.details.trim() !== '');
+      if (activePayments.length > 0) {
+        lines.push('');
+        lines.push('--- MÉTODOS DE PAGO ---');
+        activePayments.forEach(p => lines.push(`• ${p.name}: ${p.details}`));
+      }
+
+      const text = lines.join('\n');
+
+      const fallbackCopy = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('¡Copiado!');
+        } catch (err) {
+          showToast('No se pudo copiar al portapapeles');
+        }
+        document.body.removeChild(ta);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('¡Copiado!')).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    function downloadPDF() {
+      const element = document.getElementById('quote-paper');
+      const wasPreviewHidden = document.getElementById('panel-preview').classList.contains('hidden');
+
+      // Ensure element is visible temporarily on mobile so html2pdf captures dimensions properly
+      if (wasPreviewHidden) {
+        document.getElementById('panel-preview').classList.remove('hidden');
+      }
+
+      const fileName = `${(state.docType || 'PRESUPUESTO').replace(/[^a-z0-9]/gi, '_')}_${state.quoteNumber || '0001'}_${(state.client.name || 'Cliente').replace(/[^a-z0-9]/gi, '_')}.pdf`;
+      const opt = {
+        margin: [6, 6, 6, 6],
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      showToast('Generando PDF...');
+      html2pdf().set(opt).from(element).save().then(() => {
+        if (wasPreviewHidden) {
+          document.getElementById('panel-preview').classList.add('hidden');
+        }
+        showToast('PDF descargado correctamente');
+      }).catch(() => {
+        if (wasPreviewHidden) {
+          document.getElementById('panel-preview').classList.add('hidden');
+        }
+        window.print();
+      });
+    }
+
+    function sendWhatsApp() {
+      const { total, secondaryTotal } = calculateTotals();
+      const totalStr = formatMoney(total, state.currencyMain);
+      const secStr = secondaryTotal !== null ? ` (aprox. ${formatMoney(secondaryTotal, state.currencySecondary)})` : '';
+      const clientGreeting = state.client.name ? `Hola *${state.client.name}*` : 'Hola';
+      const msg = `${clientGreeting}, te comparto el presupuesto *${state.quoteNumber}* de *${state.business.name || 'nuestro negocio'}*.\n\n*Total:* ${totalStr}${secStr}\n*Válido hasta:* ${formatDisplayDate(state.validUntil)}\n\nQuedo atento a tus comentarios para confirmar. ¡Saludos!`;
+
+      const rawPhone = (state.client.phone || '').replace(/\D/g, '');
+      const url = rawPhone
+        ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+
+      window.open(url, '_blank');
+    }
+
+    // =========================================================================
+    // MOBILE TABS & MODAL
+    // =========================================================================
+    function switchMobileTab(tab) {
+      if (window.innerWidth >= 1024) return;
+      document.getElementById('panel-edit').classList.toggle('hidden', tab !== 'edit');
+      document.getElementById('panel-preview').classList.toggle('hidden', tab !== 'preview');
+      document.getElementById('panel-history').classList.toggle('hidden', tab !== 'history');
+
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        const isActive = btn.getAttribute('data-tab') === tab;
+        btn.className = isActive
+          ? 'mobile-tab-btn flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition bg-amber-500 text-zinc-950 shadow'
+          : 'mobile-tab-btn flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition text-zinc-400 hover:text-white';
+      });
+    }
+
+    function openHistoryModal() {
+      renderHistoryLists();
+      const modal = document.getElementById('history-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeHistoryModal() {
+      const modal = document.getElementById('history-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INIT
+    // =========================================================================
+    function bindEvents() {
+      // Business fields
+      const bindInput = (id, setter) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          setter(e.target.value);
+          renderPreview();
+        });
+      };
+
+      bindInput('biz-name', v => state.business.name = v);
+      bindInput('biz-rif', v => state.business.rif = v);
+      bindInput('biz-phone', v => state.business.phone = v);
+      bindInput('biz-email', v => state.business.email = v);
+      bindInput('biz-address', v => state.business.address = v);
+
+      ['rif', 'phone', 'email', 'address'].forEach(k => {
+        const cap = k.charAt(0).toUpperCase() + k.slice(1);
+        document.getElementById(`show-biz-${k}`).addEventListener('change', (e) => {
+          state.business[`show${cap}`] = e.target.checked;
+          renderPreview();
+        });
+      });
+
+      // Logo upload
+      document.getElementById('biz-logo-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          state.business.logo = ev.target.result;
+          populateInputsFromState();
+          renderPreview();
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('btn-remove-logo').addEventListener('click', () => {
+        state.business.logo = '';
+        document.getElementById('biz-logo-input').value = '';
+        populateInputsFromState();
+        renderPreview();
+      });
+
+      document.getElementById('btn-save-business').addEventListener('click', saveBusiness);
+
+      // Quote meta & client
+      document.getElementById('doc-type').addEventListener('change', (e) => {
+        state.docType = e.target.value;
+        renderPreview();
+      });
+      document.getElementById('doc-status').addEventListener('change', (e) => {
+        state.status = e.target.value;
+        renderPreview();
+      });
+      document.getElementById('show-status-pdf').addEventListener('change', (e) => {
+        state.showStatusInPdf = e.target.checked;
+        renderPreview();
+      });
+      bindInput('quote-number', v => state.quoteNumber = v);
+      bindInput('quote-date', v => state.date = v);
+      bindInput('quote-valid-until', v => state.validUntil = v);
+      bindInput('client-name', v => state.client.name = v);
+      bindInput('client-phone', v => state.client.phone = v);
+      bindInput('client-rif', v => state.client.rif = v);
+      bindInput('client-email', v => state.client.email = v);
+
+      // Currencies
+      document.getElementById('currency-main').addEventListener('change', (e) => {
+        state.currencyMain = e.target.value;
+        renderItemsForm();
+        renderPreview();
+      });
+      document.getElementById('currency-secondary').addEventListener('change', (e) => {
+        state.currencySecondary = e.target.value;
+        renderPreview();
+      });
+      bindInput('exchange-rate', v => state.exchangeRate = v);
+
+      // Items, Discount & Tax
+      document.getElementById('btn-add-item').addEventListener('click', addItem);
+
+      document.getElementById('enable-discount').addEventListener('change', (e) => {
+        state.discountEnabled = e.target.checked;
+        document.getElementById('discount-value').disabled = !e.target.checked;
+        renderPreview();
+      });
+      document.getElementById('discount-type').addEventListener('change', (e) => {
+        state.discountType = e.target.value;
+        renderPreview();
+      });
+      bindInput('discount-value', v => state.discountValue = parseFloat(v) || 0);
+
+      document.getElementById('enable-tax').addEventListener('change', (e) => {
+        state.taxEnabled = e.target.checked;
+        document.getElementById('tax-rate').disabled = !e.target.checked;
+        renderPreview();
+      });
+      bindInput('tax-rate', v => state.taxRate = parseFloat(v) || 0);
+
+      bindInput('quote-notes', v => state.notes = v);
+
+      // Actions
+      document.getElementById('btn-download-pdf').addEventListener('click', downloadPDF);
+      document.getElementById('btn-copy-summary').addEventListener('click', copySummary);
+      document.getElementById('btn-whatsapp').addEventListener('click', sendWhatsApp);
+      document.getElementById('btn-save-history').addEventListener('click', saveCurrentToHistory);
+      document.getElementById('btn-new-quote').addEventListener('click', createNewQuote);
+      document.getElementById('btn-open-history-desktop').addEventListener('click', openHistoryModal);
+      document.getElementById('btn-close-history-modal').addEventListener('click', closeHistoryModal);
+
+      // Mobile tabs
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchMobileTab(btn.getAttribute('data-tab')));
+      });
+
+      // Handle window resize so desktop always shows both panels
+      window.addEventListener('resize', () => {
+        if (window.innerWidth >= 1024) {
+          document.getElementById('panel-edit').classList.remove('hidden');
+          document.getElementById('panel-preview').classList.remove('hidden');
+          document.getElementById('panel-history').classList.add('hidden');
+        }
+      });
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedBusiness();
+      const today = new Date();
+      const valid = new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000);
+      state.date = formatDateToInput(today);
+      state.validUntil = formatDateToInput(valid);
+      state.quoteNumber = formatQuoteNumber(getCounter());
+
+      populateInputsFromState();
+      renderPreview();
+      updateHistoryBadges();
+      renderHistoryLists();
+      bindEvents();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
