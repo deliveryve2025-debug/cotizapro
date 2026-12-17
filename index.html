@@ -1360,26 +1360,68 @@
 
       const text = lines.join('\n');
 
-      const fallbackCopy = () => {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          document.execCommand('copy');
-          showToast('¡Copiado!');
-        } catch (err) {
-          showToast('No se pudo copiar al portapapeles');
-        }
+      // Use execCommand('copy') directly to avoid unhandled rejections in sandboxed iframes
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.setAttribute('readonly', '');
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('¡Copiado!');
+      } catch (err) {
+        showToast('No se pudo copiar al portapapeles');
+      } finally {
         document.body.removeChild(ta);
+      }
+    }
+
+    function downloadPDF() {
+      const element = document.getElementById('quote-paper');
+      const previewPanel = document.getElementById('panel-preview');
+      const wasPreviewHidden = previewPanel.classList.contains('hidden');
+
+      // Ensure element is visible temporarily on mobile so html2pdf captures dimensions properly
+      if (wasPreviewHidden) {
+        previewPanel.classList.remove('hidden');
+      }
+
+      const fileName = `${(state.docType || 'PRESUPUESTO').replace(/[^a-z0-9]/gi, '_')}_${state.quoteNumber || '0001'}_${(state.client.name || 'Cliente').replace(/[^a-z0-9]/gi, '_')}.pdf`;
+      const opt = {
+        margin: [6, 6, 6, 6],
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       };
 
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast('¡Copiado!')).catch(fallbackCopy);
-      } else {
-        fallbackCopy();
+      const restoreVisibility = () => {
+        if (wasPreviewHidden) {
+          previewPanel.classList.add('hidden');
+        }
+      };
+
+      showToast('Generando PDF...');
+      try {
+        const worker = html2pdf().set(opt).from(element).save();
+        if (worker && typeof worker.then === 'function') {
+          worker
+            .then(() => {
+              restoreVisibility();
+              showToast('PDF descargado correctamente');
+            })
+            .catch(() => {
+              restoreVisibility();
+              window.print();
+            });
+        } else {
+          restoreVisibility();
+        }
+      } catch (err) {
+        restoreVisibility();
+        window.print();
       }
     }
 
@@ -1589,6 +1631,10 @@
     }
 
     // Boot
+    window.addEventListener('unhandledrejection', (event) => {
+      event.preventDefault();
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
       loadSavedBusiness();
       const today = new Date();
